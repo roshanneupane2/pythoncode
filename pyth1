@@ -1,0 +1,111 @@
+from flask import Flask, request, jsonify
+import sqlite3
+
+app = Flask(__name__)
+DB_NAME = "students.db"
+
+
+# ---------- Database Helper ----------
+def get_db_connection():
+    conn = sqlite3.connect(DB_NAME)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+# ---------- Create Table ----------
+def create_table():
+    conn = get_db_connection()
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS students (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            age INTEGER,
+            department TEXT
+        )
+    """)
+    conn.commit()
+    conn.close()
+
+
+# ---------- API: Add Student ----------
+@app.route("/students", methods=["POST"])
+def add_student():
+    data = request.get_json()
+    name = data["name"]
+    age = data["age"]
+    department = data["department"]
+
+    conn = get_db_connection()
+    conn.execute(
+        "INSERT INTO students (name, age, department) VALUES (?, ?, ?)",
+        (name, age, department)
+    )
+    conn.commit()
+    conn.close()
+
+    return jsonify({"message": "Student added successfully"}), 201
+
+
+# ---------- API: Get All Students ----------
+@app.route("/students", methods=["GET"])
+def get_students():
+    conn = get_db_connection()
+    students = conn.execute("SELECT * FROM students").fetchall()
+    conn.close()
+
+    student_list = []
+    for student in students:
+        student_list.append(dict(student))
+
+    return jsonify(student_list)
+
+
+# ---------- API: Get Student by ID ----------
+@app.route("/students/<int:id>", methods=["GET"])
+def get_student(id):
+    conn = get_db_connection()
+    student = conn.execute(
+        "SELECT * FROM students WHERE id = ?", (id,)
+    ).fetchone()
+    conn.close()
+
+    if student is None:
+        return jsonify({"error": "Student not found"}), 404
+
+    return jsonify(dict(student))
+
+
+# ---------- API: Update Student ----------
+@app.route("/students/<int:id>", methods=["PUT"])
+def update_student(id):
+    data = request.get_json()
+    name = data["name"]
+    age = data["age"]
+    department = data["department"]
+
+    conn = get_db_connection()
+    conn.execute(
+        "UPDATE students SET name=?, age=?, department=? WHERE id=?",
+        (name, age, department, id)
+    )
+    conn.commit()
+    conn.close()
+
+    return jsonify({"message": "Student updated successfully"})
+
+
+# ---------- API: Delete Student ----------
+@app.route("/students/<int:id>", methods=["DELETE"])
+def delete_student(id):
+    conn = get_db_connection()
+    conn.execute("DELETE FROM students WHERE id=?", (id,))
+    conn.commit()
+    conn.close()
+
+    return jsonify({"message": "Student deleted successfully"})
+
+
+# ---------- Main ----------
+if __name__ == "__main__":
+    create_table()
+    app.run(debug=True)
